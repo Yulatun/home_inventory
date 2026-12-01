@@ -1,9 +1,12 @@
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
 import { AddItemForm } from "@/components/AddItemForm";
-import { EditItemForm, type ItemRow } from "@/components/EditItemForm";
+import { EditItemForm } from "@/components/EditItemForm";
+import { ItemSummary } from "@/components/ItemSummary";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useHousehold } from "@/context/household";
+import { usePhotoUrls } from "@/hooks/usePhotoUrls";
+import { ITEM_COLUMNS, type ItemRow } from "@/lib/items";
 import { supabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
 
@@ -12,11 +15,12 @@ export function ItemsScreen({ session }: { session: Session }) {
   const [items, setItems] = useState<ItemRow[] | "loading">("loading");
   const [error, setError] = useState("");
   const [editingItem, setEditingItem] = useState<ItemRow | null>(null);
+  const photoUrl = usePhotoUrls(items === "loading" ? [] : items);
 
   const fetchItems = useCallback(async () => {
     const { data, error } = await supabase
       .from("items")
-      .select("id, name, quantity, locations(name), categories(name)")
+      .select(ITEM_COLUMNS)
       .eq("household_id", household.id)
       .eq("status", "active")
       .order("created_at", { ascending: false })
@@ -39,6 +43,7 @@ export function ItemsScreen({ session }: { session: Session }) {
         <ScreenHeader title={editingItem.name} onBack={() => setEditingItem(null)} />
         <EditItemForm
           item={editingItem}
+          photoUrl={photoUrl(editingItem)}
           householdId={household.id}
           userId={session.user.id}
           onDone={() => {
@@ -67,14 +72,9 @@ export function ItemsScreen({ session }: { session: Session }) {
               <button
                 type="button"
                 onClick={() => setEditingItem(item)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm"
+                className="w-full px-4 py-2 text-left text-sm"
               >
-                <span>{item.name}</span>
-                <span className="text-muted-foreground text-xs">
-                  {item.categories?.name ? `${item.categories.name} - ` : ""}
-                  {item.quantity > 1 ? `x${item.quantity} - ` : ""}
-                  {item.locations?.name ?? "Unknown location"}
-                </span>
+                <ItemSummary item={item} photoUrl={photoUrl(item)} />
               </button>
             </li>
           ))}

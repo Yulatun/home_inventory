@@ -44,6 +44,22 @@ export function deferred<T>() {
 
 /**
  * Stands in for the real Supabase client in every test (see setup.ts). In a
- * test, make `vi.mocked(supabase.from)` return a fakeQuery.
+ * test, make `vi.mocked(supabase.from)` return a fakeQuery; for photos, make
+ * `vi.mocked(supabase.storage.from)` return a fakeStorage.
  */
-export const supabaseModuleMock = { supabase: { from: vi.fn(), rpc: vi.fn() } };
+export const supabaseModuleMock = {
+  supabase: { from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } },
+};
+
+/** A fake Storage bucket: every call succeeds unless given another result. */
+export function fakeStorage({
+  upload = { data: {}, error: null },
+  remove = { data: [], error: null },
+  createSignedUrls = { data: [], error: null },
+}: Partial<Record<"upload" | "remove" | "createSignedUrls", Result>> = {}) {
+  return {
+    upload: vi.fn(async () => upload),
+    remove: vi.fn(async () => remove),
+    createSignedUrls: vi.fn(async () => createSignedUrls),
+  };
+}

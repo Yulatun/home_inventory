@@ -2,27 +2,25 @@ import { useState } from "react";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { ItemNameInput } from "@/components/ItemNameInput";
 import { LocationPicker } from "@/components/LocationPicker";
+import { PhotoPicker } from "@/components/PhotoPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { friendlyError } from "@/lib/errors";
+import type { ItemRow } from "@/lib/items";
+import { deletePhoto, writeWithPhoto } from "@/lib/photos";
 import { supabase } from "@/lib/supabase";
 
-export type ItemRow = {
-  id: string;
-  name: string;
-  quantity: number;
-  locations: { name: string } | null;
-  categories: { name: string } | null;
-};
-
-/** Edits an item (name, quantity, move, category) or retires it. */
+/** Edits an item (name, quantity, move, category, photo) or retires it. */
 export function EditItemForm({
   item,
+  photoUrl,
   householdId,
   userId,
   onDone,
 }: {
   item: ItemRow;
+  /** A link to the item's current photo, if it has one. */
+  photoUrl?: string;
   householdId: string;
   userId: string;
   onDone: () => void;
@@ -31,6 +29,8 @@ export function EditItemForm({
   const [quantity, setQuantity] = useState(String(item.quantity));
   const [newLocationId, setNewLocationId] = useState<string | null>(null);
   const [newCategoryId, setNewCategoryId] = useState<string | null>(null);
+  const [newPhoto, setNewPhoto] = useState<File | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmingRetire, setConfirmingRetire] = useState(false);
@@ -39,22 +39,30 @@ export function EditItemForm({
     event.preventDefault();
     setStatus("saving");
 
-    const { error } = await supabase
-      .from("items")
-      .update({
-        name,
-        quantity: Number(quantity) || 1,
-        updated_by: userId,
-        ...(newLocationId ? { location_id: newLocationId } : {}),
-        ...(newCategoryId ? { category_id: newCategoryId } : {}),
-      })
-      .eq("id", item.id);
+    const { error } = await writeWithPhoto(householdId, newPhoto, (uploadedPath) =>
+      supabase
+        .from("items")
+        .update({
+          name,
+          quantity: Number(quantity) || 1,
+          updated_by: userId,
+          // Only when the photo changed: re-sending the one this form loaded
+          // could undo someone else's newer photo and point at a deleted file.
+          ...(newPhoto || photoRemoved ? { photo_url: uploadedPath } : {}),
+          ...(newLocationId ? { location_id: newLocationId } : {}),
+          ...(newCategoryId ? { category_id: newCategoryId } : {}),
+        })
+        .eq("id", item.id),
+    );
 
     if (error) {
       setErrorMessage(friendlyError(error));
       setStatus("error");
       return;
     }
+    // The old photo is no longer used. If removing it fails, it just stays
+    // in storage unused, so that isn't worth bothering the user about.
+    if (item.photo_url && (newPhoto || photoRemoved)) await deletePhoto(item.photo_url);
     onDone();
   }
 
@@ -98,6 +106,15 @@ export function EditItemForm({
           only if you want to change it.
         </p>
         <CategoryPicker householdId={householdId} onChange={setNewCategoryId} />
+        <PhotoPicker
+          file={newPhoto}
+          savedUrl={photoRemoved ? null : photoUrl}
+          onPick={setNewPhoto}
+          onRemove={() => {
+            setNewPhoto(null);
+            setPhotoRemoved(true);
+          }}
+        />
         <Button type="submit" disabled={status === "saving"}>
           {status === "saving" ? "Saving..." : "Save changes"}
         </Button>

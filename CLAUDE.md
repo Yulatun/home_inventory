@@ -29,5 +29,6 @@ Vitest + React Testing Library, run in jsdom; CI runs them on every push.
 
 - Tests sit next to the code they test: `src/lib/errors.test.ts`, `src/hooks/useSavedDrag.test.ts`, `src/components/NewUnit.test.tsx`.
 - Tests never touch the real database: `src/test/setup.ts` swaps in a fake Supabase client for every test, and `vite.config.ts` points tests at a dead-end address as a backstop. In a test, make `vi.mocked(supabase.from)` return a `fakeQuery(...)`. A fake query is lazy like the real one; its `executed` flag catches saves that are built but never sent.
+- Photos: make `vi.mocked(supabase.storage.from)` return a `fakeStorage()`; `src/test/canvas.ts` stands in for image decoding and encoding, which jsdom can't do.
 - `src/test/pointer.ts` has `drag`, `startDrag` and `release` for floor-plan drag tests; `deferred()` (in `supabaseMock.ts`) controls when a fake save comes back.
 - New features and bug fixes come with tests: a bug fix gets a test that fails without the fix.

@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ItemSummary } from "@/components/ItemSummary";
 import { Input } from "@/components/ui/input";
 import { useHousehold } from "@/context/household";
-import { supabase } from "@/lib/supabase";
+import { usePhotoUrls } from "@/hooks/usePhotoUrls";
 import { friendlyError } from "@/lib/errors";
-
-type ItemRow = {
-  id: string;
-  name: string;
-  quantity: number;
-  locations: { name: string } | null;
-};
+import { ITEM_COLUMNS, type ItemRow } from "@/lib/items";
+import { supabase } from "@/lib/supabase";
 
 export function SearchScreen({ active }: { active: boolean }) {
   const household = useHousehold();
@@ -18,6 +14,7 @@ export function SearchScreen({ active }: { active: boolean }) {
   const [results, setResults] = useState<ItemRow[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const photoUrl = usePhotoUrls(results);
 
   // Focus only once this tab is showing: autoFocus on an off-screen carousel
   // slide makes the browser scroll the carousel viewport to it, desyncing
@@ -38,7 +35,7 @@ export function SearchScreen({ active }: { active: boolean }) {
     setStatus("loading");
     const { data, error } = await supabase
       .from("items")
-      .select("id, name, quantity, locations(name)")
+      .select(ITEM_COLUMNS)
       .eq("household_id", household.id)
       .eq("status", "active")
       .ilike("name", `%${value.trim()}%`)
@@ -77,12 +74,8 @@ export function SearchScreen({ active }: { active: boolean }) {
       {results.length > 0 && (
         <ul className="divide-y rounded-md border">
           {results.map((item) => (
-            <li key={item.id} className="flex items-center justify-between px-4 py-3 text-sm">
-              <span>{item.name}</span>
-              <span className="text-muted-foreground text-xs">
-                {item.quantity > 1 ? `x${item.quantity} - ` : ""}
-                {item.locations?.name ?? "Unknown location"}
-              </span>
+            <li key={item.id} className="px-4 py-2 text-sm">
+              <ItemSummary item={item} photoUrl={photoUrl(item)} />
             </li>
           ))}
         </ul>
