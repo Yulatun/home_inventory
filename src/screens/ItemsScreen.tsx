@@ -1,8 +1,8 @@
 import type { Session } from "@supabase/supabase-js";
-import { ChevronLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AddItemForm } from "@/components/AddItemForm";
 import { EditItemForm, type ItemRow } from "@/components/EditItemForm";
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { useHousehold } from "@/context/household";
 import { supabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
@@ -36,17 +36,7 @@ export function ItemsScreen({ session }: { session: Session }) {
   if (editingItem) {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 border-b p-4">
-          <button
-            type="button"
-            onClick={() => setEditingItem(null)}
-            className="text-muted-foreground -ml-2 flex items-center p-2"
-            aria-label="Back"
-          >
-            <ChevronLeft className="size-5" />
-          </button>
-          <h1 className="font-semibold">{editingItem.name}</h1>
-        </div>
+        <ScreenHeader title={editingItem.name} onBack={() => setEditingItem(null)} />
         <EditItemForm
           item={editingItem}
           householdId={household.id}

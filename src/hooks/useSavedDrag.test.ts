@@ -50,6 +50,26 @@ describe("useSavedDrag", () => {
     expect(item.onSaveError).toHaveBeenLastCalledWith("");
   });
 
+  it("saves where `settle` moves the dropped item", async () => {
+    const save = vi.fn(() => Promise.resolve(OK));
+    const { result } = renderHook(() =>
+      useSavedDrag({
+        initial: 0,
+        measure: () => null,
+        apply: (start: number, { dx }) => start + dx,
+        settle: (dropped) => dropped + 5, // e.g. nudged off another card
+        save,
+        onSaveError: () => {},
+      }),
+    );
+
+    drag(() => result.current.handlers, 50);
+    await settle();
+
+    expect(save).toHaveBeenCalledWith(55);
+    expect(result.current.value).toBe(55);
+  });
+
   it("taps instead of saving when the pointer barely moved", () => {
     const item = setup([]);
 

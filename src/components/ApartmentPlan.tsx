@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePlanCard } from "@/hooks/usePlanCard";
 import { friendlyError } from "@/lib/errors";
 import { type LocationRow, type PlanLocation, fetchPlanRooms } from "@/lib/locations";
+import { type Point, ROOM_CARD_SIZE, initialLayout } from "@/lib/planLayout";
 import { cn } from "@/lib/utils";
-
-const CARD_SIZE = { width: 96, height: 64 };
 
 export function ApartmentPlan({
   householdId,
@@ -17,6 +16,7 @@ export function ApartmentPlan({
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const layout = useRef(new Map<string, Point>());
 
   const fetchRooms = useCallback(async () => {
     const { data, error } = await fetchPlanRooms(householdId);
@@ -24,6 +24,7 @@ export function ApartmentPlan({
       setError(friendlyError(error));
       return;
     }
+    layout.current = initialLayout(data, ROOM_CARD_SIZE);
     setRooms(data);
   }, [householdId]);
 
@@ -54,11 +55,11 @@ export function ApartmentPlan({
         ref={containerRef}
         className="bg-muted/20 relative mx-auto aspect-square w-full max-w-sm border-2"
       >
-        {rooms.map((room, index) => (
+        {rooms.map((room) => (
           <RoomCard
             key={room.id}
             room={room}
-            index={index}
+            layout={layout}
             containerRef={containerRef}
             onOpen={() => onOpenRoom(room)}
             onSaveError={setSaveError}
@@ -72,21 +73,21 @@ export function ApartmentPlan({
 /** A room on the apartment plan: drag to arrange, tap to open its own plan. */
 function RoomCard({
   room,
-  index,
+  layout,
   containerRef,
   onOpen,
   onSaveError,
 }: {
   room: PlanLocation;
-  index: number;
+  layout: React.RefObject<Map<string, Point>>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onOpen: () => void;
   onSaveError: (message: string) => void;
 }) {
-  const { pos, dragging, handlers } = usePlanCard({
-    location: room,
-    index,
-    size: CARD_SIZE,
+  const { style, dragging, handlers } = usePlanCard({
+    id: room.id,
+    size: ROOM_CARD_SIZE,
+    layout,
     containerRef,
     onOpen,
     onSaveError,
@@ -95,13 +96,14 @@ function RoomCard({
   return (
     <div
       {...handlers}
-      style={{ left: pos.x, top: pos.y, ...CARD_SIZE }}
+      style={style}
       className={cn(
-        "bg-card absolute flex touch-none items-center justify-center rounded-md border p-2 text-center text-sm select-none",
+        "bg-card absolute flex touch-none items-center justify-center rounded-md border p-1 text-center text-xs select-none",
         dragging && "z-10 shadow-md",
       )}
     >
-      {room.name}
+      {/* Cards shrink on narrow phones: cut long names at two lines, breaking long words. */}
+      <span className="line-clamp-2 w-full break-words">{room.name}</span>
     </div>
   );
 }

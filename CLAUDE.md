@@ -2,6 +2,8 @@
 
 Product rules live in `SPEC.md`; the database, triggers and RLS policies in `schema.sql`.
 
+A database change goes in `schema.sql` (for fresh setups) and in a dated file in `migrations/` that the user runs once in the Supabase SQL editor. Say whether to run it before or after the deploy.
+
 ## Before every commit
 
 Run `npm test`; every test must pass. Then run the `code-reviewer` subagent (`.claude/agents/code-reviewer.md`) on the staged changes and wait for its verdict.

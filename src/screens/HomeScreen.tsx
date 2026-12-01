@@ -1,31 +1,27 @@
 import type { Session } from "@supabase/supabase-js";
-import { ChevronLeft } from "lucide-react";
-import { useState } from "react";
 import { ApartmentPlan } from "@/components/ApartmentPlan";
+import { ChildLocations } from "@/components/ChildLocations";
 import { RoomPlan } from "@/components/RoomPlan";
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { useHousehold } from "@/context/household";
+import { useLocationPath } from "@/hooks/useLocationPath";
 import { supabase } from "@/lib/supabase";
 
+/** The apartment plan; tap a room for its plan, then a unit for its shelves. */
 export function HomeScreen({ session }: { session: Session }) {
   const household = useHousehold();
-  const [openRoom, setOpenRoom] = useState<{ id: string; name: string } | null>(null);
+  const { current, open, back } = useLocationPath();
 
-  if (openRoom) {
+  if (current) {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex items-center gap-2 border-b p-4">
-          <button
-            type="button"
-            onClick={() => setOpenRoom(null)}
-            className="text-muted-foreground -ml-2 flex items-center p-2"
-            aria-label="Back"
-          >
-            <ChevronLeft className="size-5" />
-          </button>
-          <h1 className="font-semibold">{openRoom.name}</h1>
-        </div>
-        <RoomPlan householdId={household.id} roomId={openRoom.id} onOpenUnit={() => {}} />
+        <ScreenHeader title={current.name} onBack={back} />
+        {current.level === "room" ? (
+          <RoomPlan householdId={household.id} roomId={current.id} onOpenUnit={open} />
+        ) : (
+          <ChildLocations householdId={household.id} parent={current} onSelect={open} />
+        )}
       </div>
     );
   }
@@ -41,7 +37,7 @@ export function HomeScreen({ session }: { session: Session }) {
           Sign out
         </Button>
       </div>
-      <ApartmentPlan householdId={household.id} onOpenRoom={setOpenRoom} />
+      <ApartmentPlan householdId={household.id} onOpenRoom={open} />
     </div>
   );
 }

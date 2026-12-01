@@ -1,44 +1,39 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlanCard } from "@/hooks/usePlanCard";
-import type { PlanLocation } from "@/lib/locations";
+import type { Point } from "@/lib/planLayout";
 import { supabase } from "@/lib/supabase";
 import { drag } from "@/test/pointer";
 import { callArg, fakeQuery } from "@/test/supabaseMock";
 
-const SIZE = { width: 64, height: 64 };
+const SIZE = { width: 0.2, height: 0.2 };
 
-function room(canvas: { x: number; y: number } | null): PlanLocation {
-  return {
-    id: "room1",
-    name: "Kitchen",
-    level: "room",
-    unit_type: null,
-    canvas_x: canvas?.x ?? null,
-    canvas_y: canvas?.y ?? null,
-  };
-}
-
-/** A 300×300 plan for the card to move in. */
+/** A 300×300px plan for the card to move in. */
 function planContainer() {
   const element = document.createElement("div");
   element.getBoundingClientRect = () => ({ width: 300, height: 300 }) as DOMRect;
   return { current: element };
 }
 
-function setup(location: PlanLocation, index = 0) {
+/** Renders the card "room1" on a plan where `layout` says where every card is. */
+function setup(layout: Map<string, Point>) {
   const onOpen = vi.fn();
   const { result } = renderHook(() =>
     usePlanCard({
-      location,
-      index,
+      id: "room1",
       size: SIZE,
+      layout: { current: layout },
       containerRef: planContainer(),
       onOpen,
       onSaveError: () => {},
     }),
   );
-  return { onOpen, pos: () => result.current.pos, handlers: () => result.current.handlers };
+  return {
+    onOpen,
+    pos: () => result.current.pos,
+    style: () => result.current.style,
+    handlers: () => result.current.handlers,
+  };
 }
 
 beforeEach(() => {
@@ -46,31 +41,54 @@ beforeEach(() => {
 });
 
 describe("usePlanCard", () => {
-  it("places cards that were never moved on a 3-column grid", () => {
-    expect(setup(room(null), 0).pos()).toEqual({ x: 12, y: 12 });
-    expect(setup(room(null), 1).pos()).toEqual({ x: 88, y: 12 }); // 12 + 64 + 12
-    expect(setup(room(null), 3).pos()).toEqual({ x: 12, y: 88 }); // next row
+  it("draws the card in percent of the plan, so it scales with the screen", () => {
+    const card = setup(new Map([["room1", { x: 0.25, y: 0.5 }]]));
+
+    expect(card.style()).toEqual({ left: "25%", top: "50%", width: "20%", height: "20%" });
   });
 
-  it("starts from the saved position when there is one", () => {
-    expect(setup(room({ x: 100, y: 40 })).pos()).toEqual({ x: 100, y: 40 });
-  });
-
-  it("keeps the card inside the plan and saves where it stopped", async () => {
+  it("turns the drag distance into a fraction of the plan and saves it", async () => {
     const query = fakeQuery();
     vi.mocked(supabase.from).mockReturnValue(query as never);
-    const card = setup(room({ x: 100, y: 100 }));
+    const card = setup(new Map([["room1", { x: 0, y: 0 }]]));
+
+    drag(card.handlers, 150, 30); // half the 300px plan across, a tenth down
+    await act(async () => {});
+
+    expect(card.pos()).toEqual({ x: 0.5, y: 0.1 });
+    expect(callArg(query, "update")).toEqual({ canvas_x: 0.5, canvas_y: 0.1 });
+    expect(query.calls).toContainEqual({ method: "eq", args: ["id", "room1"] });
+  });
+
+  it("keeps the card inside the plan", async () => {
+    const card = setup(new Map([["room1", { x: 0.5, y: 0.5 }]]));
 
     drag(card.handlers, 1000, -1000);
     await act(async () => {});
 
-    expect(card.pos()).toEqual({ x: 300 - 64, y: 0 });
-    expect(callArg(query, "update")).toEqual({ canvas_x: 300 - 64, canvas_y: 0 });
-    expect(query.calls).toContainEqual({ method: "eq", args: ["id", "room1"] });
+    expect(card.pos()).toEqual({ x: 0.8, y: 0 });
+  });
+
+  it("slides off another card it was dropped on, and saves where it ends up", async () => {
+    const query = fakeQuery();
+    vi.mocked(supabase.from).mockReturnValue(query as never);
+    const layout = new Map([
+      ["room1", { x: 0, y: 0 }],
+      ["kitchen", { x: 0.5, y: 0.5 }],
+    ]);
+    const card = setup(layout);
+
+    drag(card.handlers, 165, 150); // onto the kitchen, a little right of it
+    await act(async () => {});
+
+    expect(card.pos().x).toBeCloseTo(0.7);
+    expect(card.pos().y).toBeCloseTo(0.5);
+    expect(callArg(query, "update")).toEqual({ canvas_x: card.pos().x, canvas_y: card.pos().y });
+    expect(layout.get("room1")).toEqual(card.pos()); // other cards see the new spot
   });
 
   it("opens the room on a tap", () => {
-    const card = setup(room(null));
+    const card = setup(new Map([["room1", { x: 0, y: 0 }]]));
 
     drag(card.handlers, 1);
 

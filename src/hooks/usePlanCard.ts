@@ -1,65 +1,60 @@
+import { useEffect } from "react";
 import { useSavedDrag } from "@/hooks/useSavedDrag";
-import { type PlanLocation, saveCanvasPosition } from "@/lib/locations";
-
-const GRID_GAP = 12;
-const COLUMNS = 3;
-
-type Size = { width: number; height: number };
-
-/** Where card number `index` sits until the user drags it: a 3-column grid. */
-function defaultGridPosition(index: number, size: Size) {
-  const col = index % COLUMNS;
-  const row = Math.floor(index / COLUMNS);
-  return {
-    x: col * (size.width + GRID_GAP) + GRID_GAP,
-    y: row * (size.height + GRID_GAP) + GRID_GAP,
-  };
-}
-
-/** Keeps a coordinate between 0 and max (max below 0 means the card doesn't fit: pin to 0). */
-function clamp(value: number, max: number) {
-  return Math.min(Math.max(0, value), Math.max(0, max));
-}
+import { saveCanvasPosition } from "@/lib/locations";
+import { type Point, type Size, clampToPlan, nearestFreeSpot } from "@/lib/planLayout";
 
 /**
- * A room or unit card on a floor plan: drag it to move it inside the plan
- * (saved when the drag ends), or tap it to open it. Save failures are
- * handled as described on useSavedDrag.
+ * A room or unit card on a floor plan: drag it to move it inside the plan, or
+ * tap it to open it. A card dropped on another slides to the nearest free spot
+ * before it's saved. Save failures are handled as described on useSavedDrag.
+ *
+ * `layout` holds every card's current spot on this plan (see initialLayout):
+ * this card starts from its entry and keeps it up to date, so the other cards
+ * know where it is.
  */
 export function usePlanCard({
-  location,
-  index,
+  id,
   size,
+  layout,
   containerRef,
   onOpen,
   onSaveError,
 }: {
-  location: PlanLocation;
-  index: number;
+  id: string;
   size: Size;
+  layout: React.RefObject<Map<string, Point>>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onOpen: () => void;
   onSaveError: (message: string) => void;
 }) {
-  const fallback = defaultGridPosition(index, size);
-
   const { value: pos, dragging, handlers } = useSavedDrag({
-    initial: { x: location.canvas_x ?? fallback.x, y: location.canvas_y ?? fallback.y },
+    initial: layout.current.get(id) ?? { x: 0, y: 0 },
+    // The plan's size in pixels, to turn the drag distance into a fraction.
     measure: () => {
       const bounds = containerRef.current?.getBoundingClientRect();
-      return {
-        maxX: (bounds?.width ?? size.width) - size.width,
-        maxY: (bounds?.height ?? size.height) - size.height,
-      };
+      return { width: bounds?.width || 1, height: bounds?.height || 1 };
     },
-    apply: (start, { dx, dy }, { maxX, maxY }) => ({
-      x: clamp(start.x + dx, maxX),
-      y: clamp(start.y + dy, maxY),
-    }),
-    save: (position) => saveCanvasPosition(location.id, position),
+    apply: (start, { dx, dy }, plan) =>
+      clampToPlan({ x: start.x + dx / plan.width, y: start.y + dy / plan.height }, size),
+    settle: (dropped) => {
+      const others = [...layout.current].filter(([key]) => key !== id).map(([, spot]) => spot);
+      return nearestFreeSpot(dropped, size, others);
+    },
+    save: (position) => saveCanvasPosition(id, position),
     onTap: onOpen,
     onSaveError,
   });
 
-  return { pos, dragging, handlers };
+  useEffect(() => {
+    layout.current.set(id, pos);
+  }, [layout, id, pos]);
+
+  const style = {
+    left: `${pos.x * 100}%`,
+    top: `${pos.y * 100}%`,
+    width: `${size.width * 100}%`,
+    height: `${size.height * 100}%`,
+  };
+
+  return { pos, style, dragging, handlers };
 }

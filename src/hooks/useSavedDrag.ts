@@ -9,7 +9,8 @@ type SaveResult = { error: { message: string; code?: string } | null };
  * A floor-plan item whose position the user drags and the app saves:
  * - `measure` reads what the drag needs at its start (e.g. container size);
  * - `apply` turns the drag distance into the new position;
- * - `save` stores it when the drag ends; a tap calls `onTap` instead.
+ * - `settle` (optional) adjusts where it lands when the drag ends;
+ * - `save` stores that spot; a tap calls `onTap` instead.
  * If a save fails, the item goes back to its last saved position and
  * `onSaveError` gets a message ("" after a successful save clears it).
  */
@@ -17,6 +18,7 @@ export function useSavedDrag<Value, Measured>({
   initial,
   measure,
   apply,
+  settle,
   save,
   onTap,
   onSaveError,
@@ -24,6 +26,7 @@ export function useSavedDrag<Value, Measured>({
   initial: Value;
   measure: () => Measured;
   apply: (start: Value, delta: Delta, measured: Measured) => Value;
+  settle?: (dropped: Value) => Value;
   save: (value: Value) => Promise<SaveResult>;
   onTap?: () => void;
   onSaveError: (message: string) => void;
@@ -65,7 +68,8 @@ export function useSavedDrag<Value, Measured>({
       }
       revertAfterDrag.current = false;
       const thisSave = ++saveCount.current;
-      const position = latest.current;
+      const position = settle ? settle(latest.current) : latest.current;
+      show(position);
       const { error } = await save(position);
       if (!error && thisSave > savedSeq.current) {
         saved.current = position;

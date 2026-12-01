@@ -4,6 +4,7 @@ import { FurnitureCard } from "@/components/FurnitureCard";
 import { WallFeatureMarker } from "@/components/WallFeatureMarker";
 import { friendlyError } from "@/lib/errors";
 import { type LocationRow, type PlanLocation, fetchPlanUnits } from "@/lib/locations";
+import { type Point, UNIT_CARD_SIZE, initialLayout } from "@/lib/planLayout";
 import {
   FEATURE_EMOJI,
   type RoomFeature,
@@ -27,6 +28,7 @@ export function RoomPlan({
   // Failed moves or deletes: shown above the plan, which itself stays usable.
   const [saveError, setSaveError] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const layout = useRef(new Map<string, Point>());
 
   const fetchUnits = useCallback(async () => {
     const { data, error } = await fetchPlanUnits(householdId, roomId);
@@ -34,6 +36,7 @@ export function RoomPlan({
       setError(friendlyError(error));
       return;
     }
+    layout.current = initialLayout(data, UNIT_CARD_SIZE);
     setUnits(data);
   }, [householdId, roomId]);
 
@@ -78,11 +81,11 @@ export function RoomPlan({
         ref={containerRef}
         className="bg-muted/20 relative mx-auto aspect-square w-full max-w-sm border-2"
       >
-        {units.map((unit, index) => (
+        {units.map((unit) => (
           <FurnitureCard
             key={unit.id}
             unit={unit}
-            index={index}
+            layout={layout}
             containerRef={containerRef}
             onOpen={() => onOpenUnit(unit)}
             onSaveError={setSaveError}
